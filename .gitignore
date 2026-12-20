@@ -1,0 +1,30 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# n8n
+.n8n/
+*.credentials.json
+
+# Logs
+*.log
+logs/
+
+# Temp
+tmp/
+temp/

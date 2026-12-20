@@ -1,0 +1,260 @@
+{
+  "name": "AI Content Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-content",
+        "authentication": "headerAuth",
+        "options": {
+          "responseMode": "lastNode",
+          "responseData": "allEntries"
+        }
+      },
+      "id": "d1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Webhook - Content Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "webhookId": "ai-content-webhook"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-prompt",
+              "name": "prompt",
+              "value": "={{ $json.body.prompt || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-type",
+              "name": "content_type",
+              "value": "={{ $json.body.type || 'blog_post' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-tone",
+              "name": "tone",
+              "value": "={{ $json.body.tone || 'professional' }}",
+              "type": "string"
+            },
+            {
+              "id": "field-max-words",
+              "name": "max_words",
+              "value": "={{ $json.body.max_words || 500 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Set - Parse Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a professional content writer. Write {{ $json.content_type }} content in a {{ $json.tone }} tone. Keep it under {{ $json.max_words }} words. Output only the content, no meta-commentary.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ $json.prompt }}\"\n    }\n  ],\n  \"max_tokens\": {{ Math.min($json.max_words * 2, 4096) }},\n  \"temperature\": 0.7\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "d1b2c3d4-0003-4000-8000-000000000003",
+      "name": "HTTP Request - OpenAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENTIAL_ID",
+          "name": "openai-api-credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-content",
+              "name": "generated_content",
+              "value": "={{ $json.choices[0].message.content }}",
+              "type": "string"
+            },
+            {
+              "id": "field-model",
+              "name": "model_used",
+              "value": "={{ $json.model }}",
+              "type": "string"
+            },
+            {
+              "id": "field-tokens",
+              "name": "tokens_used",
+              "value": "={{ $json.usage.total_tokens }}",
+              "type": "number"
+            },
+            {
+              "id": "field-generated-at",
+              "name": "generated_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "field-request-type",
+              "name": "content_type",
+              "value": "={{ $('Set - Parse Request').item.json.content_type }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Set - Format Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=✍️ *New AI Content Generated*\n\n*Type:* {{ $json.content_type }}\n*Model:* {{ $json.model_used }}\n*Tokens:* {{ $json.tokens_used }}\n\n---\n{{ $json.generated_content.substring(0, 2000) }}{{ $json.generated_content.length > 2000 ? '\\n\\n_(truncated — full content in workflow output)_' : '' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": true
+        }
+      },
+      "id": "d1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Slack - Post Content",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1200, 200],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "CREDENTIAL_ID",
+          "name": "slack-credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_ENDPOINT/api/content",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "d1b2c3d4-0006-4000-8000-000000000006",
+      "name": "HTTP Request - Webhook Delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 440]
+    }
+  ],
+  "connections": {
+    "Webhook - Content Request": {
+      "main": [
+        [
+          {
+            "node": "Set - Parse Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Parse Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Set - Format Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Format Output": {
+      "main": [
+        [
+          {
+            "node": "Slack - Post Content",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request - Webhook Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateId": "ai-content-pipeline",
+    "instanceId": "placeholder"
+  },
+  "tags": [
+    {
+      "name": "ai",
+      "id": "10"
+    },
+    {
+      "name": "openai",
+      "id": "11"
+    },
+    {
+      "name": "content",
+      "id": "12"
+    },
+    {
+      "name": "slack",
+      "id": "9"
+    }
+  ]
+}
